@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+}
+
+enum RegistrationMode {
+  OPEN
+  INVITE_ONLY
+}
+
+enum AiActionType {
+  GENERATE
+  REVISE
+}
+
+enum ProjectStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String?
+  googleId     String?  @unique
+  role         UserRole @default(TEACHER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions    Session[]
+  projects    Project[]
+  inviteCodes InviteCode[]
+  usageLogs   AiUsageLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AppSetting {
+  id                   String           @id @default("default")
+  appName              String           @default("AjarInteraktif")
+  registrationMode     RegistrationMode @default(OPEN)
+  dailyGenerationLimit Int              @default(20)
+  defaultAiModel       String           @default("gemini-2.5-flash")
+  updatedAt            DateTime         @updatedAt
+}
+
+model InviteCode {
+  id          String    @id @default(cuid())
+  code        String    @unique
+  label       String?
+  maxUses     Int       @default(50)
+  usedCount   Int       @default(0)
+  isActive    Boolean   @default(true)
+  expiresAt   DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([createdById])
+}
+
+model AiUsageLog {
+  id           String       @id @default(cuid())
+  userId       String
+  projectId    String?
+  action       AiActionType
+  model        String
+  promptTokens Int?
+  outputTokens Int?
+  createdAt    DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Project {
+  id                 String        @id @default(cuid())
+  userId             String
+  title              String
+  slug               String        @unique
+  subject            String?
+  gradeLevel         String?
+  interactiveType    String?
+  sourceFileName     String?
+  extractedText      String        @db.LongText
+  basePrompt         String        @db.LongText
+  status             ProjectStatus @default(DRAFT)
+  isLinkActive       Boolean       @default(true)
+  requireStudentInfo Boolean       @default(true)
+  activeVersionId    String?
+  viewCount          Int           @default(0)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions    ProjectVersion[]
+  messages    RevisionMessage[]
+  submissions StudentSubmission[]
+
+  @@index([userId, updatedAt])
+}
+
+model ProjectVersion {
+  id            String   @id @default(cuid())
+  projectId     String
+  versionNumber Int
+  instruction   String   @db.LongText
+  htmlContent   String   @db.LongText
+  modelUsed     String
+  createdAt     DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, versionNumber])
+  @@index([projectId])
+}
+
+model RevisionMessage {
+  id        String      @id @default(cuid())
+  projectId String
+  role      MessageRole
+  content   String      @db.LongText
+  versionId String?
+  createdAt DateTime    @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+model StudentSubmission {
+  id           String    @id @default(cuid())
+  projectId    String
+  sessionToken String    @unique
+  studentName  String
+  studentClass String?
+  score        Float?
+  maxScore     Float?
+  progress     Int       @default(0)
+  completed    Boolean   @default(false)
+  summary      String?   @db.LongText
+  detailsJson  String?   @db.LongText
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, updatedAt])
+}

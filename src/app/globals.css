@@ -1,0 +1,170 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #faf9f5;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3f1eb;
+  --border-subtle: #e7e5e0;
+  --border-strong: #d6d3cb;
+  --ink-primary: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #78716c;
+  --brand: #0f766e;
+  --brand-hover: #115e59;
+  --brand-soft: #f0fdfa;
+  --accent: #d97706;
+  --accent-soft: #fffbeb;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+}
+
+@theme inline {
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--ink-primary);
+  --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Native <dialog> modal scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 24px 64px rgba(28, 25, 23, 0.22);
+  max-width: min(94vw, 36rem);
+  width: 100%;
+}
+
+dialog::backdrop {
+  background: rgba(28, 25, 23, 0.48);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.dialog-wide:modal {
+  max-width: min(95vw, 44rem);
+}
+
+/* Ensure form controls never trigger iOS auto-zoom and maintain clear focus outlines */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  font-size: max(1rem, 0.9375rem);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* Responsive data table wrapper with container query stacked mobile layout */
+.data-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem;
+  background: var(--bg-surface);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.data-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--bg-subtle);
+}
+
+.data-table thead th {
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.data-table tbody td,
+.data-table tbody th {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: middle;
+}
+
+.data-table tbody tr:last-child td,
+.data-table tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.data-table tbody th {
+  font-weight: 600;
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+}
+
+@container (width < 640px) {
+  .data-table-stacked,
+  .data-table-stacked thead,
+  .data-table-stacked tbody,
+  .data-table-stacked tr,
+  .data-table-stacked th,
+  .data-table-stacked td {
+    display: block;
+    width: 100%;
+  }
+
+  .data-table-stacked thead {
+    display: none;
+  }
+
+  .data-table-stacked tbody tr {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border-strong);
+  }
+
+  .data-table-stacked tbody th {
+    padding: 0.5rem 1rem;
+    background: var(--bg-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .data-table-stacked tbody td {
+    padding: 0.45rem 1rem;
+    border-bottom: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .data-table-stacked tbody td[data-label]::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--ink-secondary);
+    font-size: 0.8125rem;
+    flex-shrink: 0;
+  }
+}
