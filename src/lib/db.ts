@@ -22,7 +22,11 @@ export async function getAppSettings() {
       id: "default",
       appName: process.env.NEXT_PUBLIC_APP_NAME || "AjarInteraktif",
       registrationMode: "OPEN",
-      dailyGenerationLimit: 20,
+      dailyGenerationLimit: 10,
+      creditPeriod: "DAILY",
+      maxPromptChars: 4000,
+      maxRevisionChars: 1000,
+      maxMaterialChars: 15000,
       defaultAiModel: process.env.GEMINI_DEFAULT_MODEL || "auto",
     },
   });

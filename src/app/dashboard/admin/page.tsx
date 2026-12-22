@@ -2,6 +2,12 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getAppSettings, prisma } from "@/lib/db";
 import { getStartOfTodayJakarta } from "@/lib/quota";
+import {
+  getActiveCooldowns,
+  parseEnabledFallbackModels,
+  parseSyncedModels,
+  pickDefaultEnabledModels,
+} from "@/lib/ai/models";
 import { Navbar } from "@/components/Navbar";
 import { AdminClient } from "@/components/AdminClient";
 
@@ -36,6 +42,7 @@ export default async function AdminPage() {
         email: true,
         role: true,
         isActive: true,
+        customCreditLimit: true,
         _count: { select: { projects: true, usageLogs: true } },
         usageLogs: {
           where: { createdAt: { gte: startOfToday } },
@@ -44,6 +51,11 @@ export default async function AdminPage() {
       },
     }),
   ]);
+
+  const syncedModels = parseSyncedModels(settings.syncedModelsJson);
+  const savedEnabled = parseEnabledFallbackModels(settings.enabledFallbackModelsJson);
+  const enabledFallbackModels =
+    savedEnabled.length > 0 ? savedEnabled : pickDefaultEnabledModels(syncedModels);
 
   return (
     <div className="min-h-dvh bg-[#FAF9F5]">
@@ -54,8 +66,18 @@ export default async function AdminPage() {
             appName: settings.appName,
             registrationMode: settings.registrationMode,
             dailyGenerationLimit: settings.dailyGenerationLimit,
+            creditPeriod: settings.creditPeriod,
+            maxPromptChars: settings.maxPromptChars,
+            maxRevisionChars: settings.maxRevisionChars,
+            maxMaterialChars: settings.maxMaterialChars,
             defaultAiModel: settings.defaultAiModel,
+            modelsSyncedAt: settings.modelsSyncedAt
+              ? settings.modelsSyncedAt.toISOString()
+              : null,
           }}
+          initialSyncedModels={syncedModels}
+          initialEnabledFallbackModels={enabledFallbackModels}
+          initialCooldowns={getActiveCooldowns()}
           stats={{
             totalTeachers,
             totalProjects,
@@ -73,12 +95,13 @@ export default async function AdminPage() {
             isActive: i.isActive,
             createdAt: i.createdAt.toISOString(),
           }))}
-          teachers={teachers.map((t) => ({
+          initialTeachers={teachers.map((t) => ({
             id: t.id,
             name: t.name,
             email: t.email,
             role: t.role,
             isActive: t.isActive,
+            customCreditLimit: t.customCreditLimit,
             projectCount: t._count.projects,
             todayAiCalls: t.usageLogs.length,
             totalAiCalls: t._count.usageLogs,

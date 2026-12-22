@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { getAppSettings, prisma } from "@/lib/db";
+import { resolveActiveFallbackChain } from "@/lib/ai/models";
 import { aiProvider } from "@/lib/ai/provider";
 import { getQuotaStatus } from "@/lib/quota";
 
@@ -38,9 +39,10 @@ export async function POST(
 
   const quota = await getQuotaStatus(user.id, user.role);
   if (!quota.allowed) {
+    const periodLabel = quota.period === "TOTAL" ? "total akun" : "hari ini";
     return NextResponse.json(
       {
-        error: `Kuota harian generate AI Anda (${quota.dailyLimit}/hari) sudah habis. Coba lagi besok atau hubungi Admin.`,
+        error: `Kredit AI Anda (${quota.limit} kredit ${periodLabel}) sudah habis. Hubungi Admin jika membutuhkan tambahan kredit.`,
       },
       { status: 429 }
     );
@@ -63,6 +65,30 @@ export async function POST(
   const teacherPrompt = parsed.data.overridePrompt ?? project.basePrompt;
   const extractedText = parsed.data.overrideExtractedText ?? project.extractedText;
 
+  if (teacherPrompt.length > settings.maxPromptChars) {
+    return NextResponse.json(
+      {
+        error: `Panjang prompt melebihi batas Admin (${teacherPrompt.length.toLocaleString("id-ID")} / ${settings.maxPromptChars.toLocaleString("id-ID")} karakter). Mohon ringkas prompt Anda.`,
+      },
+      { status: 400 }
+    );
+  }
+
+  if (extractedText.length > settings.maxMaterialChars) {
+    return NextResponse.json(
+      {
+        error: `Panjang teks materi/RPP melebihi batas Admin (${extractedText.length.toLocaleString("id-ID")} / ${settings.maxMaterialChars.toLocaleString("id-ID")} karakter). Mohon ringkas bagian materi terlebih dahulu.`,
+      },
+      { status: 400 }
+    );
+  }
+
+  const fallbackModels = resolveActiveFallbackChain(
+    model,
+    settings.syncedModelsJson,
+    settings.enabledFallbackModelsJson
+  );
+
   try {
     const result = await aiProvider.generateInteractive({
       title: project.title,
@@ -72,6 +98,7 @@ export async function POST(
       extractedText,
       teacherPrompt,
       model,
+      fallbackModels,
     });
 
     const nextVersionNumber = (project.versions[0]?.versionNumber ?? 0) + 1;

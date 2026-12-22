@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getAppSettings, prisma } from "@/lib/db";
+import { getQuotaStatus } from "@/lib/quota";
 import { StudioWorkspace } from "@/components/StudioWorkspace";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +15,9 @@ export default async function ProjectStudioPage({
   if (!user) redirect("/login");
 
   const { id } = await params;
-  const [settings, project] = await Promise.all([
+  const [settings, quota, project] = await Promise.all([
     getAppSettings(),
+    getQuotaStatus(user.id, user.role),
     prisma.project.findFirst({
       where: { id, userId: user.id },
       include: {
@@ -43,6 +45,12 @@ export default async function ProjectStudioPage({
     <StudioWorkspace
       initialProject={serialized}
       defaultModel={settings.defaultAiModel}
+      limits={{
+        maxPromptChars: settings.maxPromptChars,
+        maxRevisionChars: settings.maxRevisionChars,
+        maxMaterialChars: settings.maxMaterialChars,
+      }}
+      initialQuota={quota}
     />
   );
 }

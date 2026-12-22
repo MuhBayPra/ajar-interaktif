@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { getAppSettings, prisma } from "@/lib/db";
 import { generateProjectSlug } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
@@ -87,6 +87,24 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || "Data proyek tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  const settings = await getAppSettings();
+  if (parsed.data.basePrompt.length > settings.maxPromptChars) {
+    return NextResponse.json(
+      {
+        error: `Panjang prompt melebihi batas Admin (${parsed.data.basePrompt.length.toLocaleString("id-ID")} / ${settings.maxPromptChars.toLocaleString("id-ID")} karakter).`,
+      },
+      { status: 400 }
+    );
+  }
+  if ((parsed.data.extractedText || "").length > settings.maxMaterialChars) {
+    return NextResponse.json(
+      {
+        error: `Panjang teks materi/RPP melebihi batas Admin (${parsed.data.extractedText.length.toLocaleString("id-ID")} / ${settings.maxMaterialChars.toLocaleString("id-ID")} karakter).`,
+      },
       { status: 400 }
     );
   }

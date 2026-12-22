@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
 import { getAppSettings, prisma } from "@/lib/db";
+import { resolveActiveFallbackChain } from "@/lib/ai/models";
 import { aiProvider } from "@/lib/ai/provider";
 import { getQuotaStatus } from "@/lib/quota";
 
@@ -43,9 +44,10 @@ export async function POST(
 
   const quota = await getQuotaStatus(user.id, user.role);
   if (!quota.allowed) {
+    const periodLabel = quota.period === "TOTAL" ? "total akun" : "hari ini";
     return NextResponse.json(
       {
-        error: `Kuota harian generate AI Anda (${quota.dailyLimit}/hari) sudah habis. Coba lagi besok atau hubungi Admin.`,
+        error: `Kredit AI Anda (${quota.limit} kredit ${periodLabel}) sudah habis. Hubungi Admin jika membutuhkan tambahan kredit.`,
       },
       { status: 429 }
     );
@@ -61,10 +63,24 @@ export async function POST(
   }
 
   const settings = await getAppSettings();
+  if (parsed.data.instruction.length > settings.maxRevisionChars) {
+    return NextResponse.json(
+      {
+        error: `Instruksi revisi melebihi batas Admin (${parsed.data.instruction.length.toLocaleString("id-ID")} / ${settings.maxRevisionChars.toLocaleString("id-ID")} karakter).`,
+      },
+      { status: 400 }
+    );
+  }
+
   const model =
     user.role === "ADMIN" && parsed.data.model
       ? parsed.data.model
       : settings.defaultAiModel;
+  const fallbackModels = resolveActiveFallbackChain(
+    model,
+    settings.syncedModelsJson,
+    settings.enabledFallbackModelsJson
+  );
 
   try {
     const result = await aiProvider.reviseInteractive({
@@ -77,6 +93,7 @@ export async function POST(
         content: m.content,
       })),
       model,
+      fallbackModels,
     });
 
     const nextVersionNumber = (project.versions[0]?.versionNumber ?? 0) + 1;

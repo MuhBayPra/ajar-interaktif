@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getAppSettings } from "@/lib/db";
+import { getQuotaStatus } from "@/lib/quota";
 import { Navbar } from "@/components/Navbar";
 import { StudioSetupForm } from "@/components/StudioSetupForm";
 
@@ -10,7 +11,10 @@ export default async function NewStudioPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const settings = await getAppSettings();
+  const [settings, quota] = await Promise.all([
+    getAppSettings(),
+    getQuotaStatus(user.id, user.role),
+  ]);
 
   return (
     <div className="min-h-dvh bg-[#FAF9F5]">
@@ -23,7 +27,14 @@ export default async function NewStudioPage() {
           Unggah materi atau RPP Anda, sesuaikan prompt lengkap, dan biarkan AI menghasilkan web
           pembelajaran interaktif siap dibagikan ke siswa.
         </p>
-        <StudioSetupForm defaultModel={settings.defaultAiModel} />
+        <StudioSetupForm
+          defaultModel={settings.defaultAiModel}
+          limits={{
+            maxPromptChars: settings.maxPromptChars,
+            maxMaterialChars: settings.maxMaterialChars,
+          }}
+          quota={quota}
+        />
       </main>
     </div>
   );

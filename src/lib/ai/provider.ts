@@ -10,8 +10,11 @@ import {
   AUTO_FALLBACK_ORDER,
   AVAILABLE_AI_MODELS,
   DEFAULT_AI_MODEL,
+  DEFAULT_SYNCED_MODELS,
+  type SyncedAiModel,
   buildFallbackChain,
   executeWithModelFallback,
+  filterAndSortGoogleModels,
 } from "@/lib/ai/models";
 
 export {
@@ -37,6 +40,7 @@ export interface GenerateInput {
   extractedText: string;
   teacherPrompt: string;
   model?: string;
+  fallbackModels?: string[];
 }
 
 export interface ReviseInput {
@@ -46,6 +50,7 @@ export interface ReviseInput {
   instruction: string;
   recentMessages?: Array<{ role: "USER" | "ASSISTANT"; content: string }>;
   model?: string;
+  fallbackModels?: string[];
 }
 
 export interface AIProvider {
@@ -276,31 +281,38 @@ export class GeminiAIProvider implements AIProvider {
     }
 
     const userPrompt = buildGenerateUserPrompt(input);
-    const chain = buildFallbackChain(requestedModel);
+    const chain =
+      input.fallbackModels && input.fallbackModels.length > 0
+        ? input.fallbackModels
+        : buildFallbackChain(requestedModel);
 
-    const outcome = await executeWithModelFallback(chain, async (model) => {
-      const response = await client.models.generateContent({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          temperature: 0.7,
-          maxOutputTokens: 16384,
-        },
-      });
+    const outcome = await executeWithModelFallback(
+      chain,
+      async (model) => {
+        const response = await client.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            temperature: 0.7,
+            maxOutputTokens: 16384,
+          },
+        });
 
-      const rawText = response.text || "";
-      const html = extractHtmlDocument(rawText);
-      if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
-        throw new Error(`EMPTY_HTML: Model ${model} tidak menghasilkan kode HTML yang valid.`);
-      }
+        const rawText = response.text || "";
+        const html = extractHtmlDocument(rawText);
+        if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
+          throw new Error(`EMPTY_HTML: Model ${model} tidak menghasilkan kode HTML yang valid.`);
+        }
 
-      return {
-        html,
-        promptTokens: response.usageMetadata?.promptTokenCount,
-        outputTokens: response.usageMetadata?.candidatesTokenCount,
-      };
-    });
+        return {
+          html,
+          promptTokens: response.usageMetadata?.promptTokenCount,
+          outputTokens: response.usageMetadata?.candidatesTokenCount,
+        };
+      },
+      { trackCooldown: true }
+    );
 
     const fallbackNote = outcome.fallbackUsed
       ? ` (otomatis beralih ke ${outcome.modelUsed})`
@@ -342,31 +354,38 @@ export class GeminiAIProvider implements AIProvider {
     }
 
     const userPrompt = buildReviseUserPrompt(input);
-    const chain = buildFallbackChain(requestedModel);
+    const chain =
+      input.fallbackModels && input.fallbackModels.length > 0
+        ? input.fallbackModels
+        : buildFallbackChain(requestedModel);
 
-    const outcome = await executeWithModelFallback(chain, async (model) => {
-      const response = await client.models.generateContent({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction: SYSTEM_INSTRUCTION,
-          temperature: 0.5,
-          maxOutputTokens: 16384,
-        },
-      });
+    const outcome = await executeWithModelFallback(
+      chain,
+      async (model) => {
+        const response = await client.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            temperature: 0.5,
+            maxOutputTokens: 16384,
+          },
+        });
 
-      const rawText = response.text || "";
-      const html = extractHtmlDocument(rawText);
-      if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
-        throw new Error(`EMPTY_HTML: Model ${model} tidak mengembalikan HTML hasil revisi yang valid.`);
-      }
+        const rawText = response.text || "";
+        const html = extractHtmlDocument(rawText);
+        if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
+          throw new Error(`EMPTY_HTML: Model ${model} tidak mengembalikan HTML hasil revisi yang valid.`);
+        }
 
-      return {
-        html,
-        promptTokens: response.usageMetadata?.promptTokenCount,
-        outputTokens: response.usageMetadata?.candidatesTokenCount,
-      };
-    });
+        return {
+          html,
+          promptTokens: response.usageMetadata?.promptTokenCount,
+          outputTokens: response.usageMetadata?.candidatesTokenCount,
+        };
+      },
+      { trackCooldown: true }
+    );
 
     const fallbackNote = outcome.fallbackUsed
       ? ` (otomatis beralih ke ${outcome.modelUsed})`
@@ -380,6 +399,53 @@ export class GeminiAIProvider implements AIProvider {
       summary: `Revisi diterapkan: "${input.instruction.slice(0, 120)}"${fallbackNote}`,
     };
   }
+}
+
+export async function syncAvailableModelsFromGoogle(): Promise<{
+  models: SyncedAiModel[];
+  source: "google-api" | "demo-fallback";
+}> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    if (process.env.ALLOW_DEMO_AI === "true") {
+      return { models: DEFAULT_SYNCED_MODELS, source: "demo-fallback" };
+    }
+    throw new Error(
+      "GEMINI_API_KEY belum dikonfigurasi di server. Tambahkan GEMINI_API_KEY di Coolify terlebih dahulu untuk menarik daftar model langsung dari Google."
+    );
+  }
+
+  const client = new GoogleGenAI({ apiKey });
+  const pager = await client.models.list({ config: { pageSize: 100 } });
+  const rawModels: Array<{
+    name?: string;
+    displayName?: string;
+    description?: string;
+    inputTokenLimit?: number;
+    outputTokenLimit?: number;
+    supportedActions?: string[];
+  }> = [];
+
+  for await (const model of pager) {
+    rawModels.push({
+      name: model.name,
+      displayName: model.displayName,
+      description: model.description,
+      inputTokenLimit: model.inputTokenLimit,
+      outputTokenLimit: model.outputTokenLimit,
+      supportedActions: model.supportedActions,
+    });
+    if (rawModels.length >= 250) break;
+  }
+
+  const filtered = filterAndSortGoogleModels(rawModels);
+  if (filtered.length === 0) {
+    throw new Error(
+      "Tidak ada model text-generation Gemini yang ditemukan pada API key ini."
+    );
+  }
+
+  return { models: filtered, source: "google-api" };
 }
 
 export const aiProvider: AIProvider = new GeminiAIProvider();

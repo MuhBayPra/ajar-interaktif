@@ -19,6 +19,18 @@ import {
 
 interface StudioSetupFormProps {
   defaultModel?: string;
+  limits?: {
+    maxPromptChars: number;
+    maxMaterialChars: number;
+  };
+  quota?: {
+    used: number;
+    limit: number;
+    remaining: number;
+    period?: "DAILY" | "TOTAL";
+    unlimited: boolean;
+    allowed: boolean;
+  };
   initialProject?: {
     id: string;
     title: string;
@@ -35,9 +47,13 @@ interface StudioSetupFormProps {
 
 export function StudioSetupForm({
   defaultModel,
+  limits,
+  quota,
   initialProject,
   onGenerated,
 }: StudioSetupFormProps) {
+  const maxPromptChars = limits?.maxPromptChars ?? 4000;
+  const maxMaterialChars = limits?.maxMaterialChars ?? 15000;
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -153,12 +169,30 @@ export function StudioSetupForm({
     e.preventDefault();
     setError("");
 
+    if (quota && !quota.allowed) {
+      setError(
+        `Kredit AI Anda (${quota.limit} kredit) sudah habis. Hubungi Admin untuk menambah limit kredit.`
+      );
+      return;
+    }
     if (title.trim().length < 3) {
       setError("Judul media minimal 3 karakter.");
       return;
     }
     if (basePrompt.trim().length < 10) {
       setError("Isi prompt lengkap minimal 10 karakter.");
+      return;
+    }
+    if (basePrompt.trim().length > maxPromptChars) {
+      setError(
+        `Panjang prompt melebihi batas Admin (${basePrompt.trim().length.toLocaleString("id-ID")} / ${maxPromptChars.toLocaleString("id-ID")} karakter).`
+      );
+      return;
+    }
+    if (extractedText.length > maxMaterialChars) {
+      setError(
+        `Panjang teks materi/RPP melebihi batas Admin (${extractedText.length.toLocaleString("id-ID")} / ${maxMaterialChars.toLocaleString("id-ID")} karakter).`
+      );
       return;
     }
 
@@ -415,15 +449,23 @@ export function StudioSetupForm({
           )}
 
           <div className="mt-4">
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="studio-material-text"
                 className="block text-sm font-semibold text-[#1C1917]"
               >
                 Isi Teks Materi / RPP (dapat disunting)
               </label>
-              <span className="text-xs text-[#78716C]">
-                {wordCount.toLocaleString("id-ID")} kata
+              <span
+                className={`text-xs font-medium ${
+                  extractedText.length > maxMaterialChars
+                    ? "text-red-600 font-semibold"
+                    : "text-[#78716C]"
+                }`}
+              >
+                {wordCount.toLocaleString("id-ID")} kata ·{" "}
+                {extractedText.length.toLocaleString("id-ID")} /{" "}
+                {maxMaterialChars.toLocaleString("id-ID")} karakter
               </span>
             </div>
             <textarea
@@ -432,8 +474,18 @@ export function StudioSetupForm({
               value={extractedText}
               onChange={(e) => setExtractedText(e.target.value)}
               placeholder="Tempel ringkasan materi, tujuan pembelajaran, RPP, atau daftar soal di sini. Jika Anda mengunggah file di atas, hasil ekstraksi akan muncul otomatis di kotak ini."
-              className="w-full rounded-xl border border-[#D6D3CB] bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#1C1917] placeholder:text-[#A8A29E]"
+              className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm leading-relaxed text-[#1C1917] placeholder:text-[#A8A29E] ${
+                extractedText.length > maxMaterialChars
+                  ? "border-red-400 focus:border-red-500"
+                  : "border-[#D6D3CB]"
+              }`}
             />
+            {extractedText.length > maxMaterialChars && (
+              <p className="mt-1 text-xs font-medium text-red-600">
+                Teks materi melebihi batas Admin ({maxMaterialChars.toLocaleString("id-ID")} karakter).
+                Ringkas teks terlebih dahulu sebelum generate.
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -545,12 +597,24 @@ export function StudioSetupForm({
         </div>
 
         <div className="mt-5">
-          <label
-            htmlFor="studio-full-prompt"
-            className="mb-1.5 block text-sm font-semibold text-[#1C1917]"
-          >
-            Prompt Lengkap untuk AI <span className="text-red-600">*</span>
-          </label>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="studio-full-prompt"
+              className="block text-sm font-semibold text-[#1C1917]"
+            >
+              Prompt Lengkap untuk AI <span className="text-red-600">*</span>
+            </label>
+            <span
+              className={`text-xs font-medium ${
+                basePrompt.trim().length > maxPromptChars
+                  ? "text-red-600 font-semibold"
+                  : "text-[#78716C]"
+              }`}
+            >
+              {basePrompt.trim().length.toLocaleString("id-ID")} /{" "}
+              {maxPromptChars.toLocaleString("id-ID")} karakter
+            </span>
+          </div>
           <textarea
             id="studio-full-prompt"
             rows={10}
@@ -558,20 +622,49 @@ export function StudioSetupForm({
             value={basePrompt}
             onChange={(e) => setBasePrompt(e.target.value)}
             placeholder="Tulis instruksi lengkap web interaktif yang Anda inginkan..."
-            className="w-full rounded-xl border border-[#D6D3CB] bg-white px-3.5 py-3 font-mono text-sm leading-relaxed text-[#1C1917] placeholder:text-[#A8A29E]"
+            className={`w-full rounded-xl border bg-white px-3.5 py-3 font-mono text-sm leading-relaxed text-[#1C1917] placeholder:text-[#A8A29E] ${
+              basePrompt.trim().length > maxPromptChars
+                ? "border-red-400 focus:border-red-500"
+                : "border-[#D6D3CB]"
+            }`}
           />
-          <p className="mt-1.5 text-xs text-[#78716C]">
-            AI akan mengikuti instruksi lengkap ini secara setia dan otomatis menyambungkan skor
-            kuis/aktivitas ke dashboard Rekap Nilai via <code className="font-mono">EduBridge</code>.
-          </p>
+          {basePrompt.trim().length > maxPromptChars ? (
+            <p className="mt-1.5 text-xs font-medium text-red-600">
+              Panjang prompt melebihi batas Admin ({maxPromptChars.toLocaleString("id-ID")} karakter).
+              Persingkat instruksi Anda sebelum generate.
+            </p>
+          ) : (
+            <p className="mt-1.5 text-xs text-[#78716C]">
+              AI akan mengikuti instruksi lengkap ini secara setia dan otomatis menyambungkan skor
+              kuis/aktivitas ke dashboard Rekap Nilai via <code className="font-mono">EduBridge</code>.
+            </p>
+          )}
         </div>
 
         <div className="mt-6 flex flex-col gap-4 border-t border-[#E7E5E0] pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CCFBF1] bg-[#F0FDFA] px-3 py-1.5 text-xs font-semibold text-[#0F766E]">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               Mode AI: {model === "auto" || !model ? "Otomatis (Auto-Fallback)" : model}
             </span>
+
+            {quota && (
+              <span
+                className={`inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                  quota.unlimited
+                    ? "border-[#E7E5E0] bg-[#FAF9F5] text-[#57534E]"
+                    : quota.remaining === 0
+                      ? "border-red-200 bg-red-50 text-red-700"
+                      : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+              >
+                {quota.unlimited
+                  ? "Kredit: ∞ (Admin)"
+                  : `Sisa kredit: ${quota.remaining} / ${quota.limit}${
+                      quota.period === "TOTAL" ? " total" : " hari ini"
+                    }`}
+              </span>
+            )}
 
             <label className="inline-flex items-center gap-2 text-sm text-[#57534E] cursor-pointer">
               <input
@@ -586,7 +679,12 @@ export function StudioSetupForm({
 
           <button
             type="submit"
-            disabled={generating}
+            disabled={
+              generating ||
+              extractedText.length > maxMaterialChars ||
+              basePrompt.trim().length > maxPromptChars ||
+              Boolean(quota && !quota.allowed)
+            }
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0F766E] px-6 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#115E59] disabled:opacity-60"
           >
             {generating ? (

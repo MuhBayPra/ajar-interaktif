@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { getAppSettings, prisma } from "@/lib/db";
 import { isValidSlug } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +81,26 @@ export async function PATCH(
   }
 
   const data = { ...parsed.data };
+
+  if (data.basePrompt !== undefined || data.extractedText !== undefined) {
+    const settings = await getAppSettings();
+    if (data.basePrompt !== undefined && data.basePrompt.length > settings.maxPromptChars) {
+      return NextResponse.json(
+        {
+          error: `Panjang prompt melebihi batas Admin (${data.basePrompt.length.toLocaleString("id-ID")} / ${settings.maxPromptChars.toLocaleString("id-ID")} karakter).`,
+        },
+        { status: 400 }
+      );
+    }
+    if (data.extractedText !== undefined && data.extractedText.length > settings.maxMaterialChars) {
+      return NextResponse.json(
+        {
+          error: `Panjang teks materi/RPP melebihi batas Admin (${data.extractedText.length.toLocaleString("id-ID")} / ${settings.maxMaterialChars.toLocaleString("id-ID")} karakter).`,
+        },
+        { status: 400 }
+      );
+    }
+  }
 
   if (data.slug !== undefined) {
     if (!isValidSlug(data.slug)) {

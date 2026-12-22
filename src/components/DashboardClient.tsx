@@ -39,6 +39,7 @@ interface QuotaInfo {
   usedToday: number;
   dailyLimit: number;
   remaining: number;
+  period?: "DAILY" | "TOTAL";
   unlimited: boolean;
 }
 
@@ -179,13 +180,15 @@ export function DashboardClient({
         </div>
         <div className="rounded-2xl border border-[#E7E5E0] bg-white p-5">
           <div className="text-xs font-semibold uppercase tracking-wide text-[#78716C]">
-            Kuota AI Hari Ini
+            {quota.period === "TOTAL" ? "Kredit AI Akun" : "Kredit AI Hari Ini"}
           </div>
           <div className="mt-2 text-3xl font-bold text-[#D97706]">
             {quota.unlimited ? "∞" : `${quota.usedToday}/${quota.dailyLimit}`}
           </div>
           <div className="mt-1 text-xs text-[#57534E]">
-            {quota.unlimited ? "Admin (Tanpa Batas)" : `Sisa ${quota.remaining} generate`}
+            {quota.unlimited
+              ? "Admin (Tanpa Batas)"
+              : `Sisa ${quota.remaining} kredit ${quota.period === "TOTAL" ? "total" : "hari ini"}`}
           </div>
         </div>
       </section>

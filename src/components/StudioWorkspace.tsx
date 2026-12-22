@@ -59,9 +59,24 @@ export interface StudioProject {
   messages: StudioMessage[];
 }
 
+interface StudioQuota {
+  used: number;
+  limit: number;
+  remaining: number;
+  period?: "DAILY" | "TOTAL";
+  unlimited: boolean;
+  allowed: boolean;
+}
+
 interface StudioWorkspaceProps {
   initialProject: StudioProject;
   defaultModel: string;
+  limits?: {
+    maxPromptChars: number;
+    maxRevisionChars: number;
+    maxMaterialChars: number;
+  };
+  initialQuota?: StudioQuota;
 }
 
 const QUICK_REVISIONS = [
@@ -71,8 +86,15 @@ const QUICK_REVISIONS = [
   "Tambahkan tombol Reset / Ulangi di bagian akhir aktivitas",
 ];
 
-export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspaceProps) {
+export function StudioWorkspace({
+  initialProject,
+  defaultModel,
+  limits,
+  initialQuota,
+}: StudioWorkspaceProps) {
+  const maxRevisionChars = limits?.maxRevisionChars ?? 1000;
   const [project, setProject] = useState<StudioProject>(initialProject);
+  const [quota, setQuota] = useState<StudioQuota | undefined>(initialQuota);
   const [showSetup, setShowSetup] = useState(initialProject.versions.length === 0);
   const [leftTab, setLeftTab] = useState<"chat" | "versions">("chat");
   const [rightTab, setRightTab] = useState<"preview" | "code">("preview");
@@ -134,11 +156,20 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
   }, []);
 
   async function refreshProject() {
-    const res = await fetch(`/api/projects/${project.id}`);
-    if (res.ok) {
-      const data = await res.json();
+    const [projRes, meRes] = await Promise.all([
+      fetch(`/api/projects/${project.id}`),
+      fetch("/api/auth/me"),
+    ]);
+    if (projRes.ok) {
+      const data = await projRes.json();
       setProject(data.project);
       setShowSetup(false);
+    }
+    if (meRes.ok) {
+      const meData = await meRes.json();
+      if (meData.quota) {
+        setQuota(meData.quota);
+      }
     }
   }
 
@@ -146,6 +177,18 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
     if (e) e.preventDefault();
     const text = instruction.trim();
     if (text.length < 4 || revising) return;
+    if (quota && !quota.allowed) {
+      setError(
+        `Kredit AI Anda (${quota.limit} kredit) sudah habis. Hubungi Admin untuk menambah limit kredit.`
+      );
+      return;
+    }
+    if (text.length > maxRevisionChars) {
+      setError(
+        `Instruksi revisi terlalu panjang (${text.length.toLocaleString("id-ID")} / ${maxRevisionChars.toLocaleString("id-ID")} karakter).`
+      );
+      return;
+    }
 
     setRevising(true);
     setError("");
@@ -158,9 +201,11 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Gagal menerapkan revisi AI.");
+        if (data.quota) setQuota(data.quota);
         return;
       }
       setProject(data.project);
+      if (data.quota) setQuota(data.quota);
       setInstruction("");
       setRightTab("preview");
     } catch {
@@ -247,6 +292,15 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
           </p>
           <StudioSetupForm
             defaultModel={defaultModel}
+            limits={
+              limits
+                ? {
+                    maxPromptChars: limits.maxPromptChars,
+                    maxMaterialChars: limits.maxMaterialChars,
+                  }
+                : undefined
+            }
+            quota={quota}
             initialProject={project}
             onGenerated={refreshProject}
           />
@@ -400,9 +454,21 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
                 </div>
 
                 <form onSubmit={handleRevise} className="space-y-2">
-                  <label htmlFor="revise-input" className="sr-only">
-                    Instruksi revisi untuk AI
-                  </label>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <label htmlFor="revise-input" className="font-semibold text-[#57534E]">
+                      Instruksi Revisi
+                    </label>
+                    <span
+                      className={
+                        instruction.trim().length > maxRevisionChars
+                          ? "font-semibold text-red-600"
+                          : "text-[#78716C]"
+                      }
+                    >
+                      {instruction.trim().length.toLocaleString("id-ID")} /{" "}
+                      {maxRevisionChars.toLocaleString("id-ID")} karakter
+                    </span>
+                  </div>
                   <textarea
                     id="revise-input"
                     rows={3}
@@ -419,16 +485,43 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
                       }
                     }}
                     placeholder="Tulis perubahan yang diinginkan... (Ctrl+Enter untuk kirim)"
-                    className="w-full resize-none rounded-xl border border-[#D6D3CB] bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E]"
+                    className={`w-full resize-none rounded-xl border bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] ${
+                      instruction.trim().length > maxRevisionChars
+                        ? "border-red-400 focus:border-red-500"
+                        : "border-[#D6D3CB]"
+                    }`}
                   />
                   <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 flex-1 truncate rounded-lg border border-[#CCFBF1] bg-[#F0FDFA] px-2.5 py-1.5 text-[11px] font-semibold text-[#0F766E]">
-                      AI: {model === "auto" || !model ? "Otomatis (Auto-Fallback)" : model}
-                    </span>
+                    <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                      {quota ? (
+                        <span
+                          className={`truncate rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                            quota.unlimited
+                              ? "border-[#E7E5E0] bg-[#FAF9F5] text-[#57534E]"
+                              : quota.remaining === 0
+                                ? "border-red-200 bg-red-50 text-red-700"
+                                : "border-amber-200 bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {quota.unlimited
+                            ? "Kredit: ∞"
+                            : `Sisa kredit: ${quota.remaining}/${quota.limit}`}
+                        </span>
+                      ) : (
+                        <span className="truncate rounded-lg border border-[#CCFBF1] bg-[#F0FDFA] px-2.5 py-1.5 text-[11px] font-semibold text-[#0F766E]">
+                          AI: {model === "auto" || !model ? "Otomatis (Auto-Fallback)" : model}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="submit"
-                      disabled={revising || instruction.trim().length < 4}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-50"
+                      disabled={
+                        revising ||
+                        instruction.trim().length < 4 ||
+                        instruction.trim().length > maxRevisionChars ||
+                        Boolean(quota && !quota.allowed)
+                      }
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#115E59] disabled:opacity-50"
                     >
                       <Send className="h-3.5 w-3.5" aria-hidden="true" />
                       Revisi

@@ -1,10 +1,13 @@
 import { getAppSettings, prisma } from "@/lib/db";
-import type { UserRole } from "@prisma/client";
+import type { CreditPeriod, UserRole } from "@prisma/client";
 
 export interface QuotaStatus {
+  used: number;
+  limit: number;
   usedToday: number;
   dailyLimit: number;
   remaining: number;
+  period: CreditPeriod;
   unlimited: boolean;
   allowed: boolean;
 }
@@ -22,25 +25,38 @@ export async function getQuotaStatus(
   userId: string,
   role: UserRole
 ): Promise<QuotaStatus> {
-  const [settings, usedToday] = await Promise.all([
+  const [settings, userRecord] = await Promise.all([
     getAppSettings(),
-    prisma.aiUsageLog.count({
-      where: {
-        userId,
-        createdAt: { gte: getStartOfTodayJakarta() },
-      },
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { customCreditLimit: true },
     }),
   ]);
 
+  const period: CreditPeriod = settings.creditPeriod;
+  const used = await prisma.aiUsageLog.count({
+    where:
+      period === "TOTAL"
+        ? { userId }
+        : { userId, createdAt: { gte: getStartOfTodayJakarta() } },
+  });
+
   const unlimited = role === "ADMIN";
-  const dailyLimit = settings.dailyGenerationLimit;
-  const remaining = unlimited ? 9999 : Math.max(0, dailyLimit - usedToday);
-  const allowed = unlimited || usedToday < dailyLimit;
+  const effectiveLimit =
+    userRecord?.customCreditLimit !== null && userRecord?.customCreditLimit !== undefined
+      ? userRecord.customCreditLimit
+      : settings.dailyGenerationLimit;
+
+  const remaining = unlimited ? 9999 : Math.max(0, effectiveLimit - used);
+  const allowed = unlimited || used < effectiveLimit;
 
   return {
-    usedToday,
-    dailyLimit,
+    used,
+    limit: effectiveLimit,
+    usedToday: used,
+    dailyLimit: effectiveLimit,
     remaining,
+    period,
     unlimited,
     allowed,
   };
