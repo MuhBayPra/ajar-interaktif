@@ -67,7 +67,7 @@ model AppSetting {
   appName              String           @default("AjarInteraktif")
   registrationMode     RegistrationMode @default(OPEN)
   dailyGenerationLimit Int              @default(20)
-  defaultAiModel       String           @default("gemini-2.5-flash")
+  defaultAiModel       String           @default("auto")
   updatedAt            DateTime         @updatedAt
 }
 

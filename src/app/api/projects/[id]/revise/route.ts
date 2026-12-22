@@ -61,7 +61,10 @@ export async function POST(
   }
 
   const settings = await getAppSettings();
-  const model = parsed.data.model || settings.defaultAiModel;
+  const model =
+    user.role === "ADMIN" && parsed.data.model
+      ? parsed.data.model
+      : settings.defaultAiModel;
 
   try {
     const result = await aiProvider.reviseInteractive({

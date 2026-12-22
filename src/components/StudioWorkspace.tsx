@@ -22,7 +22,6 @@ import {
 } from "lucide-react";
 import { ShareModal } from "@/components/ShareModal";
 import { StudioSetupForm } from "@/components/StudioSetupForm";
-import { AVAILABLE_AI_MODELS } from "@/lib/ai/provider";
 import { wrapInteractiveHtml } from "@/lib/sandbox/edubridge";
 
 export interface StudioVersion {
@@ -79,7 +78,7 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
   const [rightTab, setRightTab] = useState<"preview" | "code">("preview");
   const [viewport, setViewport] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [instruction, setInstruction] = useState("");
-  const [model, setModel] = useState(defaultModel);
+  const model = defaultModel || "auto";
   const [revising, setRevising] = useState(false);
   const [savingCode, setSavingCode] = useState(false);
   const [error, setError] = useState("");
@@ -423,18 +422,9 @@ export function StudioWorkspace({ initialProject, defaultModel }: StudioWorkspac
                     className="w-full resize-none rounded-xl border border-[#D6D3CB] bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E]"
                   />
                   <div className="flex items-center justify-between gap-2">
-                    <select
-                      aria-label="Model AI untuk revisi"
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      className="min-w-0 flex-1 rounded-lg border border-[#D6D3CB] bg-white px-2.5 py-1.5 text-xs text-[#1C1917]"
-                    >
-                      {AVAILABLE_AI_MODELS.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                    <span className="min-w-0 flex-1 truncate rounded-lg border border-[#CCFBF1] bg-[#F0FDFA] px-2.5 py-1.5 text-[11px] font-semibold text-[#0F766E]">
+                      AI: {model === "auto" || !model ? "Otomatis (Auto-Fallback)" : model}
+                    </span>
                     <button
                       type="submit"
                       disabled={revising || instruction.trim().length < 4}

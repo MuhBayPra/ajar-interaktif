@@ -23,7 +23,7 @@ export async function getAppSettings() {
       appName: process.env.NEXT_PUBLIC_APP_NAME || "AjarInteraktif",
       registrationMode: "OPEN",
       dailyGenerationLimit: 20,
-      defaultAiModel: process.env.GEMINI_DEFAULT_MODEL || "gemini-2.5-flash",
+      defaultAiModel: process.env.GEMINI_DEFAULT_MODEL || "auto",
     },
   });
 }

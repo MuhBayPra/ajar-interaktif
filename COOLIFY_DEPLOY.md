@@ -62,7 +62,7 @@ Buka tab **Environment Variables** pada aplikasi di Coolify, lalu isi:
    - Mengubah pendaftaran guru menjadi **Wajib Kode Undangan** (disarankan agar kuota Gemini API Anda aman).
    - Membuat kode undangan untuk guru sekolah Anda.
    - Mengatur **batas harian generate AI per guru** (default `20/hari`).
-   - Memilih model Gemini aktif (`gemini-2.5-flash` atau `gemini-2.5-pro`).
+   - Memilih mode model Gemini (default **`Otomatis Hemat Kuota` / `auto`** yang otomatis fallback: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-helium` → `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-2.5-flash-lite`, total ~1.100+ request gratis/hari).
 
 ---
 

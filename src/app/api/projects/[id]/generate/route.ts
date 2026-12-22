@@ -56,7 +56,10 @@ export async function POST(
   }
 
   const settings = await getAppSettings();
-  const model = parsed.data.model || settings.defaultAiModel;
+  const model =
+    user.role === "ADMIN" && parsed.data.model
+      ? parsed.data.model
+      : settings.defaultAiModel;
   const teacherPrompt = parsed.data.overridePrompt ?? project.basePrompt;
   const extractedText = parsed.data.overrideExtractedText ?? project.extractedText;
 

@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { Check, Copy, KeyRound, Plus, Save, Trash2 } from "lucide-react";
-import { AVAILABLE_AI_MODELS } from "@/lib/ai/provider";
+import {
+  AUTO_FALLBACK_SUMMARY,
+  AVAILABLE_AI_MODELS,
+  normalizeModelSelection,
+} from "@/lib/ai/models";
 
 interface AdminSettings {
   appName: string;
@@ -54,7 +58,10 @@ export function AdminClient({
   initialInvites,
   teachers,
 }: AdminClientProps) {
-  const [settings, setSettings] = useState(initialSettings);
+  const [settings, setSettings] = useState({
+    ...initialSettings,
+    defaultAiModel: normalizeModelSelection(initialSettings.defaultAiModel),
+  });
   const [invites, setInvites] = useState(initialInvites);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState("");
@@ -323,6 +330,12 @@ export function AdminClient({
               </div>
             </div>
 
+            <p className="rounded-xl border border-[#CCFBF1] bg-[#F0FDFA] px-3.5 py-2.5 text-xs leading-relaxed text-[#115E59]">
+              <strong>Urutan Auto-Fallback aktif:</strong> {AUTO_FALLBACK_SUMMARY}. Jika satu model
+              kena rate-limit (429) atau kuota harian habis, server otomatis pindah ke model
+              berikutnya tanpa error ke guru.
+            </p>
+
             <button
               type="submit"
               disabled={savingSettings}
@@ -347,38 +360,58 @@ export function AdminClient({
             </div>
           )}
 
-          <form onSubmit={handleCreateInvite} className="mt-4 grid gap-3 sm:grid-cols-3">
-            <input
-              type="text"
-              placeholder="Kode (kosong=acak)"
-              value={newCode}
-              onChange={(e) => setNewCode(e.target.value.toUpperCase())}
-              className="rounded-xl border border-[#D6D3CB] px-3 py-2 font-mono text-xs"
-            />
-            <input
-              type="text"
-              placeholder="Label (mis: Guru IPA)"
-              value={newLabel}
-              onChange={(e) => setNewLabel(e.target.value)}
-              className="rounded-xl border border-[#D6D3CB] px-3 py-2 text-xs"
-            />
-            <div className="flex gap-2">
-              <input
-                type="number"
-                min={1}
-                max={1000}
-                value={newMaxUses}
-                onChange={(e) => setNewMaxUses(Number(e.target.value))}
-                aria-label="Maksimal penggunaan"
-                className="w-20 rounded-xl border border-[#D6D3CB] px-2.5 py-2 text-xs"
-              />
+          <form onSubmit={handleCreateInvite} className="mt-4 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="invite-code-input" className="mb-1 block text-xs font-semibold text-[#57534E]">
+                  Kode (kosongkan = acak)
+                </label>
+                <input
+                  id="invite-code-input"
+                  type="text"
+                  placeholder="Contoh: GURU-IPA26"
+                  value={newCode}
+                  onChange={(e) => setNewCode(e.target.value.toUpperCase())}
+                  className="w-full rounded-xl border border-[#D6D3CB] px-3 py-2 font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="invite-label-input" className="mb-1 block text-xs font-semibold text-[#57534E]">
+                  Label Keterangan
+                </label>
+                <input
+                  id="invite-label-input"
+                  type="text"
+                  placeholder="Misal: Guru IPA & Sains"
+                  value={newLabel}
+                  onChange={(e) => setNewLabel(e.target.value)}
+                  className="w-full rounded-xl border border-[#D6D3CB] px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="sm:w-40">
+                <label htmlFor="invite-max-uses" className="mb-1 block text-xs font-semibold text-[#57534E]">
+                  Maks. Pemakaian
+                </label>
+                <input
+                  id="invite-max-uses"
+                  type="number"
+                  min={1}
+                  max={1000}
+                  value={newMaxUses}
+                  onChange={(e) => setNewMaxUses(Number(e.target.value))}
+                  className="w-full rounded-xl border border-[#D6D3CB] px-3 py-2 text-sm"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={creatingInvite}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#115E59] disabled:opacity-60"
               >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Buat
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {creatingInvite ? "Membuat..." : "Buat Kode Undangan"}
               </button>
             </div>
           </form>

@@ -16,10 +16,9 @@ import {
   PROMPT_TEMPLATES,
   VISUAL_STYLES,
 } from "@/lib/ai/templates";
-import { AVAILABLE_AI_MODELS } from "@/lib/ai/provider";
 
 interface StudioSetupFormProps {
-  defaultModel: string;
+  defaultModel?: string;
   initialProject?: {
     id: string;
     title: string;
@@ -76,7 +75,7 @@ export function StudioSetupForm({
         visualStyle: VISUAL_STYLES[0],
       })
   );
-  const [model, setModel] = useState(defaultModel);
+  const model = defaultModel || "auto";
   const [requireStudentInfo, setRequireStudentInfo] = useState(
     initialProject?.requireStudentInfo ?? true
   );
@@ -569,23 +568,10 @@ export function StudioSetupForm({
 
         <div className="mt-6 flex flex-col gap-4 border-t border-[#E7E5E0] pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-4">
-            <div>
-              <label htmlFor="studio-model" className="sr-only">
-                Model AI Gemini
-              </label>
-              <select
-                id="studio-model"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                className="rounded-xl border border-[#D6D3CB] bg-white px-3 py-2 text-sm text-[#1C1917]"
-              >
-                {AVAILABLE_AI_MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#CCFBF1] bg-[#F0FDFA] px-3 py-1.5 text-xs font-semibold text-[#0F766E]">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Mode AI: {model === "auto" || !model ? "Otomatis (Auto-Fallback)" : model}
+            </span>
 
             <label className="inline-flex items-center gap-2 text-sm text-[#57534E] cursor-pointer">
               <input

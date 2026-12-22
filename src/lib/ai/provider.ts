@@ -6,11 +6,20 @@ import {
   SYSTEM_INSTRUCTION,
 } from "@/lib/ai/prompts";
 
-export const AVAILABLE_AI_MODELS = [
-  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Cepat & Hemat)" },
-  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (Paling Kompleks)" },
-  { id: "gemini-2.0-flash", label: "Gemini 2.0 Flash (Alternatif Stabil)" },
-];
+import {
+  AUTO_FALLBACK_ORDER,
+  AVAILABLE_AI_MODELS,
+  DEFAULT_AI_MODEL,
+  buildFallbackChain,
+  executeWithModelFallback,
+} from "@/lib/ai/models";
+
+export {
+  AUTO_FALLBACK_ORDER,
+  AVAILABLE_AI_MODELS,
+  DEFAULT_AI_MODEL,
+  buildFallbackChain,
+};
 
 export interface AIResult {
   html: string;
@@ -241,7 +250,8 @@ export class GeminiAIProvider implements AIProvider {
   }
 
   async generateInteractive(input: GenerateInput): Promise<AIResult> {
-    const model = input.model || process.env.GEMINI_DEFAULT_MODEL || "gemini-2.5-flash";
+    const requestedModel =
+      input.model || process.env.GEMINI_DEFAULT_MODEL || DEFAULT_AI_MODEL;
     const client = this.getClient();
 
     if (!client) {
@@ -266,33 +276,48 @@ export class GeminiAIProvider implements AIProvider {
     }
 
     const userPrompt = buildGenerateUserPrompt(input);
-    const response = await client.models.generateContent({
-      model,
-      contents: userPrompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.7,
-        maxOutputTokens: 16384,
-      },
+    const chain = buildFallbackChain(requestedModel);
+
+    const outcome = await executeWithModelFallback(chain, async (model) => {
+      const response = await client.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          temperature: 0.7,
+          maxOutputTokens: 16384,
+        },
+      });
+
+      const rawText = response.text || "";
+      const html = extractHtmlDocument(rawText);
+      if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
+        throw new Error(`EMPTY_HTML: Model ${model} tidak menghasilkan kode HTML yang valid.`);
+      }
+
+      return {
+        html,
+        promptTokens: response.usageMetadata?.promptTokenCount,
+        outputTokens: response.usageMetadata?.candidatesTokenCount,
+      };
     });
 
-    const rawText = response.text || "";
-    const html = extractHtmlDocument(rawText);
-    if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
-      throw new Error("AI tidak menghasilkan kode HTML yang valid. Silakan coba generate ulang.");
-    }
+    const fallbackNote = outcome.fallbackUsed
+      ? ` (otomatis beralih ke ${outcome.modelUsed})`
+      : "";
 
     return {
-      html,
-      modelUsed: model,
-      promptTokens: response.usageMetadata?.promptTokenCount,
-      outputTokens: response.usageMetadata?.candidatesTokenCount,
-      summary: "Web pembelajaran interaktif berhasil dibuat sesuai materi dan prompt Anda.",
+      html: outcome.value.html,
+      modelUsed: outcome.modelUsed,
+      promptTokens: outcome.value.promptTokens,
+      outputTokens: outcome.value.outputTokens,
+      summary: `Web pembelajaran interaktif berhasil dibuat sesuai materi dan prompt Anda.${fallbackNote}`,
     };
   }
 
   async reviseInteractive(input: ReviseInput): Promise<AIResult> {
-    const model = input.model || process.env.GEMINI_DEFAULT_MODEL || "gemini-2.5-flash";
+    const requestedModel =
+      input.model || process.env.GEMINI_DEFAULT_MODEL || DEFAULT_AI_MODEL;
     const client = this.getClient();
 
     if (!client) {
@@ -317,28 +342,42 @@ export class GeminiAIProvider implements AIProvider {
     }
 
     const userPrompt = buildReviseUserPrompt(input);
-    const response = await client.models.generateContent({
-      model,
-      contents: userPrompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.5,
-        maxOutputTokens: 16384,
-      },
+    const chain = buildFallbackChain(requestedModel);
+
+    const outcome = await executeWithModelFallback(chain, async (model) => {
+      const response = await client.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          temperature: 0.5,
+          maxOutputTokens: 16384,
+        },
+      });
+
+      const rawText = response.text || "";
+      const html = extractHtmlDocument(rawText);
+      if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
+        throw new Error(`EMPTY_HTML: Model ${model} tidak mengembalikan HTML hasil revisi yang valid.`);
+      }
+
+      return {
+        html,
+        promptTokens: response.usageMetadata?.promptTokenCount,
+        outputTokens: response.usageMetadata?.candidatesTokenCount,
+      };
     });
 
-    const rawText = response.text || "";
-    const html = extractHtmlDocument(rawText);
-    if (!html || (!html.includes("<html") && !html.includes("<body") && !html.includes("<div"))) {
-      throw new Error("AI tidak mengembalikan HTML hasil revisi yang valid. Silakan coba lagi.");
-    }
+    const fallbackNote = outcome.fallbackUsed
+      ? ` (otomatis beralih ke ${outcome.modelUsed})`
+      : "";
 
     return {
-      html,
-      modelUsed: model,
-      promptTokens: response.usageMetadata?.promptTokenCount,
-      outputTokens: response.usageMetadata?.candidatesTokenCount,
-      summary: `Revisi diterapkan: "${input.instruction.slice(0, 120)}"`,
+      html: outcome.value.html,
+      modelUsed: outcome.modelUsed,
+      promptTokens: outcome.value.promptTokens,
+      outputTokens: outcome.value.outputTokens,
+      summary: `Revisi diterapkan: "${input.instruction.slice(0, 120)}"${fallbackNote}`,
     };
   }
 }
